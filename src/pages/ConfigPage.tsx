@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Loader2, LogOut } from 'lucide-react';
+import { ChevronRight, LayoutGrid, Loader2, LogOut } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { supabase } from '../lib/supabase';
@@ -16,7 +16,7 @@ const CAMPOS = [
 
 type Perfil = Record<(typeof CAMPOS)[number]['id'], string>;
 
-export default function ConfigPage() {
+export default function ConfigPage({ onCategorias }: { onCategorias: () => void }) {
   const { user, signOut } = useAuth();
   const { theme, setTheme, primaryColor, setPrimaryColor } = useTheme();
   const [perfil, setPerfil] = useState<Perfil | null>(null);
@@ -47,6 +47,9 @@ export default function ConfigPage() {
 
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:items-start">
+      <button type="button" onClick={onCategorias} className="tarjeta flex items-center gap-3 text-left font-medium lg:hidden">
+        <LayoutGrid className="h-5 w-5 text-foreground-muted" /> <span className="flex-1">Categorías y límites</span> <ChevronRight className="h-5 w-5 text-foreground-muted" />
+      </button>
       <form onSubmit={guardar} className="tarjeta space-y-4">
         <div>
           <h2 className="font-semibold">Perfil</h2>
