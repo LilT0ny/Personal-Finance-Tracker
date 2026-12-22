@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { LayoutGrid, Loader2, PieChart, Plus, ReceiptText, Settings, Wallet, type LucideIcon } from 'lucide-react';
+import { FileText, LayoutGrid, Loader2, PieChart, Plus, ReceiptText, Settings, Wallet, type LucideIcon } from 'lucide-react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { useTransactions, type CustomDateRange, type PeriodFilter } from './hooks/useTransactions';
@@ -10,21 +10,26 @@ import { Periodo } from './components/Periodo';
 import { LoginPage } from './pages/LoginPage';
 import { Inicio } from './pages/Inicio';
 import { MovimientosPage } from './pages/MovimientosPage';
+import { FacturasPage } from './pages/FacturasPage';
 import { PresupuestoPage } from './pages/PresupuestoPage';
 import { CategoriasPage } from './pages/CategoriasPage';
 import ConfigPage from './pages/ConfigPage';
 import type { Transaction } from './types';
 import { cn } from './lib/utils';
 
-type Seccion = 'inicio' | 'movimientos' | 'presupuesto' | 'categorias' | 'config';
+type Seccion = 'inicio' | 'movimientos' | 'facturas' | 'presupuesto' | 'categorias' | 'config';
 
 const SECCIONES: { id: Seccion; texto: string; corto: string; icono: LucideIcon }[] = [
   { id: 'inicio', texto: 'Inicio', corto: 'Inicio', icono: Wallet },
   { id: 'movimientos', texto: 'Movimientos', corto: 'Lista', icono: ReceiptText },
+  { id: 'facturas', texto: 'Facturas', corto: 'Facturas', icono: FileText },
   { id: 'presupuesto', texto: 'Presupuesto', corto: 'Plan', icono: PieChart },
   { id: 'categorias', texto: 'Categorías', corto: 'Categorías', icono: LayoutGrid },
   { id: 'config', texto: 'Configuración', corto: 'Ajustes', icono: Settings },
 ];
+
+// En el celular caben cinco: Categorías se abre desde Ajustes.
+const BARRA = SECCIONES.filter(s => s.id !== 'categorias');
 
 function Panel() {
   const [seccion, setSeccion] = useState<Seccion>('inicio');
@@ -43,6 +48,7 @@ function Panel() {
   }, [setPeriod, setCustomDateRange]);
 
   const ir = (s: Seccion) => { setSeccion(s); window.scrollTo(0, 0); };
+  const activa = (id: Seccion) => seccion === id || (id === 'config' && seccion === 'categorias');
   const actual = SECCIONES.find(s => s.id === seccion)!;
   const conPeriodo = seccion === 'inicio' || seccion === 'movimientos' || seccion === 'presupuesto';
 
@@ -84,14 +90,15 @@ function Panel() {
                 gastos={mov.expenses} esMes={esMes} onElegir={setHoja} onVerTodos={() => ir('movimientos')} />
             )}
             {seccion === 'movimientos' && <MovimientosPage movimientos={mov.transactions} categorias={cat.categories} onElegir={setHoja} />}
+            {seccion === 'facturas' && <FacturasPage categorias={cat.categories} onCambio={mov.refetch} />}
             {seccion === 'presupuesto' && <PresupuestoPage presupuestos={presupuestos} categorias={cat.categories} movimientos={mov.transactions} ingresos={mov.income} />}
             {seccion === 'categorias' && <CategoriasPage datos={cat} onCambio={mov.refetch} />}
-            {seccion === 'config' && <ConfigPage />}
+            {seccion === 'config' && <ConfigPage onCategorias={() => ir('categorias')} />}
           </>
         )}
       </main>
 
-      {seccion !== 'config' && (
+      {seccion !== 'config' && seccion !== 'facturas' && (
         <button type="button" onClick={() => setHoja('nuevo')} aria-label="Agregar movimiento"
           className="boton fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] right-4 z-20 !h-14 !w-14 !rounded-2xl !p-0 shadow-lg lg:hidden">
           <Plus className="h-7 w-7" />
@@ -99,9 +106,9 @@ function Panel() {
       )}
 
       <nav aria-label="Principal" className="fixed inset-x-0 bottom-0 z-10 grid grid-cols-5 border-t border-border bg-card/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
-        {SECCIONES.map(s => (
-          <button key={s.id} type="button" onClick={() => ir(s.id)} aria-label={s.texto} aria-current={seccion === s.id ? 'page' : undefined}
-            className={cn('flex min-h-16 flex-col items-center justify-center gap-1 text-xs', seccion === s.id ? 'font-semibold text-foreground' : 'text-foreground-muted')}>
+        {BARRA.map(s => (
+          <button key={s.id} type="button" onClick={() => ir(s.id)} aria-label={s.texto} aria-current={activa(s.id) ? 'page' : undefined}
+            className={cn('flex min-h-16 flex-col items-center justify-center gap-1 text-xs', activa(s.id) ? 'font-semibold text-foreground' : 'text-foreground-muted')}>
             <s.icono className="h-5 w-5" /> {s.corto}
           </button>
         ))}

@@ -1,5 +1,6 @@
 import * as XLSX from 'xlsx';
 import { Transaction } from '../types';
+import type { Factura } from '../hooks/useFacturas';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 
@@ -37,4 +38,24 @@ export function exportToExcel(transactions: Transaction[], filename: string = 't
 
   // Download file
   XLSX.writeFile(workbook, fullFilename);
+}
+
+export function exportarFacturas(facturas: Factura[], anio: number) {
+  const libro = XLSX.utils.book_new();
+  const hoja = XLSX.utils.json_to_sheet(facturas.map(f => ({
+    Fecha: f.fecha.split('-').reverse().join('/'),
+    Emisor: f.emisor,
+    RUC: f.ruc_emisor || '',
+    Número: f.numero || '',
+    'Categoría SRI': f.categoria,
+    'Subtotal con IVA': f.base_iva,
+    'Subtotal 0 %': f.base_0,
+    IVA: f.iva,
+    Total: f.total,
+    'A mi nombre': f.a_mi_nombre ? 'Sí' : 'No',
+    'Clave de acceso': f.clave_acceso || '',
+  })));
+  hoja['!cols'] = [12, 36, 15, 20, 22, 16, 13, 10, 10, 12, 52].map(wch => ({ wch }));
+  XLSX.utils.book_append_sheet(libro, hoja, `Facturas ${anio}`);
+  XLSX.writeFile(libro, `facturas-${anio}.xlsx`);
 }
