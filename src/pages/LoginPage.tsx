@@ -1,20 +1,12 @@
 import { useState } from 'react';
 import { Mail, Lock, Loader2, UserPlus, CheckCircle, Eye, EyeOff } from 'lucide-react';
-import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
 import { cn } from '../lib/utils';
 
-// Función simple para hashear password
-async function hashPassword(password: string): Promise<string> {
-  const encoder = new TextEncoder();
-  const data = encoder.encode(password);
-  const hashBuffer = await crypto.subtle.digest('SHA-256', data);
-  const hashArray = Array.from(new Uint8Array(hashBuffer));
-  return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
-}
+const MIN_PASSWORD = 8;
 
 export function LoginPage() {
-  const { signIn } = useAuth();
+  const { signIn, signUp } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [step, setStep] = useState(1);
@@ -47,8 +39,8 @@ export function LoginPage() {
       const { error: signInError } = await signIn(email, password);
       if (signInError) {
         setError(
-          signInError.message === 'Usuario no encontrado'
-            ? 'No tienes cuenta. Crea una primero.'
+          'code' in signInError && signInError.code === 'email_not_confirmed'
+            ? 'Confirma tu correo antes de entrar.'
             : 'Email o contraseña incorrectos'
         );
       }
@@ -61,43 +53,28 @@ export function LoginPage() {
     }
   };
 
-  const handleSignUp = async (e: React.FormEvent) => {
+  const handleSignUp = (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
     setSuccessMessage(null);
-    setSubmitting(true);
 
-    try {
-      // Validar que las contraseñas coincidan
-      if (password !== confirmPassword) {
-        setError('Las contraseñas no coinciden');
-        setSubmitting(false);
-        return;
-      }
-
-      const { data: existingUsuario } = await supabase
-        .from('usuarios')
-        .select('id, email')
-        .eq('email', email.toLowerCase().trim())
-        .single();
-
-      if (existingUsuario) {
-        setError('Ya tienes una cuenta. Iniciá sesión.');
-        setSubmitting(false);
-        return;
-      }
-
-      setTempEmail(email.toLowerCase().trim());
-      setTempPassword(password);
-      
-      setStep(4);
-      
-    } catch (err) {
-      console.error('Error en signup:', err);
-      setError('Error al crear cuenta');
-    } finally {
-      setSubmitting(false);
+    if (password !== confirmPassword) {
+      setError('Las contraseñas no coinciden');
+      return;
     }
+
+    setTempEmail(email.toLowerCase().trim());
+    setTempPassword(password);
+    setStep(4);
+  };
+
+  const mensajeRegistro = (err: Error) => {
+    const code = 'code' in err ? err.code : undefined;
+    if (code === 'weak_password') return 'Elige una contraseña más segura.';
+    if (code === 'over_email_send_rate_limit' || code === 'over_request_rate_limit') {
+      return 'Demasiados intentos. Prueba de nuevo en unos minutos.';
+    }
+    return 'No se pudo crear la cuenta. Si ese correo o cédula ya están registrados, inicia sesión.';
   };
 
   const handleCompleteProfile = async () => {
@@ -105,58 +82,28 @@ export function LoginPage() {
       setError('Por favor completá todos los campos requeridos');
       return;
     }
-    
+
     setSubmitting(true);
     setError(null);
-    
     try {
-      const hashedPassword = await hashPassword(tempPassword);
-      
-      // 1. Crear usuario
-      const { error: insertError } = await supabase
-        .from('usuarios')
-        .insert({
-          email: tempEmail,
-          password_hash: hashedPassword,
-          cedula: cedula.trim(),
-          nombre: nombre.trim(),
-          apellido_paterno: apellidoPaterno.trim(),
-          apellido_materno: apellidoMaterno.trim() || null,
-          telefono: telefono.trim() || null,
-          fecha_nacimiento: fechaNacimiento,
-        });
-      
-      if (insertError) {
-        console.error('Error inserting:', insertError);
-        setError('Error al crear cuenta: ' + insertError.message);
-        setSubmitting(false);
+      // El perfil, las categorías y los presupuestos los crean los triggers de la base
+      const { error: signUpError, confirmarCorreo } = await signUp(tempEmail, tempPassword, {
+        cedula: cedula.trim(),
+        nombre: nombre.trim(),
+        apellido_paterno: apellidoPaterno.trim(),
+        apellido_materno: apellidoMaterno.trim(),
+        telefono: telefono.trim(),
+        fecha_nacimiento: fechaNacimiento,
+      });
+      if (signUpError) {
+        setError(mensajeRegistro(signUpError));
         return;
       }
-      
-      // 2. Obtener el usuario creado para obtener su ID
-      const { data: usuarioData } = await supabase
-        .from('usuarios')
-        .select('id')
-        .eq('email', tempEmail.toLowerCase().trim())
-        .single();
-      
-      // 3. Crear parámetros del sistema con color primario por defecto
-      if (usuarioData?.id) {
-        await supabase
-          .from('parametros_sistema')
-          .insert({
-            usuario_id: usuarioData.id,
-            color_primario: '#3b82f6', // default blue
-          });
+      if (confirmarCorreo) {
+        resetForm();
+        setSuccessMessage('Te enviamos un correo. Confírmalo para iniciar sesión.');
+        setStep(1);
       }
-      
-      resetForm();
-      setSuccessMessage('¡Cuenta creada exitosamente! Iniciá sesión.');
-      setStep(1);
-      
-    } catch (err) {
-      console.error('Error en handleCompleteProfile:', err);
-      setError('Error al guardar perfil');
     } finally {
       setSubmitting(false);
     }
@@ -262,7 +209,6 @@ export function LoginPage() {
                     placeholder="••••••••"
                     className="input w-full pl-10 pr-10"
                     required
-                    minLength={6}
                     autoComplete="current-password"
                   />
                   <button
@@ -349,10 +295,10 @@ export function LoginPage() {
                     type={showPassword ? "text" : "password"}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Mínimo 6 caracteres"
+                    placeholder={`Mínimo ${MIN_PASSWORD} caracteres`}
                     className="input w-full pl-10 pr-10"
                     required
-                    minLength={6}
+                    minLength={MIN_PASSWORD}
                     autoComplete="new-password"
                   />
                   <button
@@ -376,7 +322,7 @@ export function LoginPage() {
                     placeholder="Repetí tu contraseña"
                     className="input w-full pl-10 pr-10"
                     required
-                    minLength={6}
+                    minLength={MIN_PASSWORD}
                     autoComplete="new-password"
                   />
                   <button

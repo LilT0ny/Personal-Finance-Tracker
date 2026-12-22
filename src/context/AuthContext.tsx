@@ -1,13 +1,24 @@
 import { createContext, useContext, useEffect, useState, useCallback, ReactNode } from 'react';
+import type { Session } from '@supabase/supabase-js';
 import { supabase } from '../lib/supabase';
 
 interface AuthContextType {
   user: { id: string; email: string } | null;
   loading: boolean;
   signIn: (email: string, password: string) => Promise<{ error: Error | null }>;
-  signUp: (email: string, password: string) => Promise<{ error: Error | null }>;
+  signUp: (email: string, password: string, data: DatosRegistro) => Promise<{ error: Error | null; confirmarCorreo?: boolean }>;
   signOut: () => Promise<void>;
   resetInactivityTimer: () => void;
+}
+
+// Datos con los que el trigger handle_new_user crea el perfil
+export interface DatosRegistro {
+  cedula: string;
+  nombre: string;
+  apellido_paterno: string;
+  apellido_materno: string;
+  telefono: string;
+  fecha_nacimiento: string;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -15,35 +26,73 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 // Tiempo de inactividad antes de cerrar sesión (30 minutos)
 const INACTIVITY_TIMEOUT = 30 * 60 * 1000;
 
+function limpiarUsuarioLocal() {
+  localStorage.removeItem('usuario_id');
+  localStorage.removeItem('usuario_email');
+}
+
+async function cerrarSesion() {
+  // 'local': cierra este dispositivo aunque no haya red
+  await supabase.auth.signOut({ scope: 'local' });
+  limpiarUsuarioLocal();
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<{ id: string; email: string } | null>(null);
   const [loading, setLoading] = useState(true);
   const [lastActivity, setLastActivity] = useState<number>(Date.now());
 
-  // Verificar sesión al cargar
+  // La sesión la maneja Supabase Auth. usuario_id en localStorage solo indica qué
+  // filas pedir: quién puede leerlas lo decide RLS en la base.
   useEffect(() => {
-    const checkSession = () => {
-      const usuarioId = localStorage.getItem('usuario_id');
-      const usuarioEmail = localStorage.getItem('usuario_email');
-      
-      if (usuarioId && usuarioEmail) {
-        setUser({ id: usuarioId, email: usuarioEmail });
-      } else {
+    let activo = true;
+    let turno = 0;
+
+    const cargarPerfil = async (session: Session | null) => {
+      const actual = ++turno;
+      if (!session) {
+        limpiarUsuarioLocal();
         setUser(null);
+        setLoading(false);
+        return;
+      }
+
+      const { data, error } = await supabase
+        .from('usuarios')
+        .select('id, email')
+        .eq('auth_user_id', session.user.id)
+        .maybeSingle();
+
+      if (!activo || actual !== turno) return;
+
+      if (error || !data) {
+        console.error('No se pudo cargar el perfil:', error);
+        limpiarUsuarioLocal();
+        setUser(null);
+      } else {
+        localStorage.setItem('usuario_id', data.id);
+        localStorage.setItem('usuario_email', data.email);
+        setLastActivity(Date.now());
+        setUser(prev => (prev?.id === data.id ? prev : { id: data.id, email: data.email }));
       }
       setLoading(false);
     };
-    
-    checkSession();
+
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'TOKEN_REFRESHED') return;
+      // supabase-js no permite esperar otra llamada suya dentro de este callback
+      setTimeout(() => { if (activo) cargarPerfil(session); }, 0);
+    });
+
+    return () => {
+      activo = false;
+      subscription.unsubscribe();
+    };
   }, []);
 
   // Función para cerrar sesión por inactividad
   const handleInactivitySignOut = useCallback(async () => {
-    if (user) {
-      localStorage.removeItem('usuario_id');
-      localStorage.removeItem('usuario_email');
-      setUser(null);
-    }
+    if (user) await cerrarSesion();
   }, [user]);
 
   const resetInactivityTimer = useCallback(() => {
@@ -86,58 +135,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, [user]);
 
-  // Función simple para hashear password
-  async function hashPassword(password: string): Promise<string> {
-    const encoder = new TextEncoder();
-    const data = encoder.encode(password);
-    const hashBuffer = await crypto.subtle.digest('SHA-256', data);
-    const hashArray = Array.from(new Uint8Array(hashBuffer));
-    return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
-  }
-
   const signIn = async (email: string, password: string) => {
-    try {
-      // Buscar usuario por email
-      const { data: usuario, error: findError } = await supabase
-        .from('usuarios')
-        .select('*')
-        .eq('email', email.toLowerCase().trim())
-        .single();
+    const { error } = await supabase.auth.signInWithPassword({
+      email: email.toLowerCase().trim(),
+      password,
+    });
+    return { error };
+  };
 
-      if (findError || !usuario) {
-        return { error: new Error('Usuario no encontrado') };
-      }
-
-      // Hashear y comparar contraseña
-      const hashedPassword = await hashPassword(password);
-      
-      if (usuario.password_hash !== hashedPassword) {
-        return { error: new Error('Contraseña incorrecta') };
-      }
-
-      // Guardar en localStorage
-      localStorage.setItem('usuario_id', usuario.id);
-      localStorage.setItem('usuario_email', usuario.email);
-      setUser({ id: usuario.id, email: usuario.email });
-      
-      setLastActivity(Date.now());
-      return { error: null };
-    } catch (err) {
-      return { error: err as Error };
+  const signUp = async (email: string, password: string, data: DatosRegistro) => {
+    const { data: res, error } = await supabase.auth.signUp({
+      email: email.toLowerCase().trim(),
+      password,
+      options: { data },
+    });
+    if (error) return { error };
+    // Sin identidades, el correo ya estaba registrado
+    if (res.user && res.user.identities?.length === 0) {
+      return { error: new Error('user_already_exists') };
     }
+    return { error: null, confirmarCorreo: !res.session };
   };
 
-  const signUp = async (_email: string, _password: string) => {
-    // No usamos Supabase Auth, solo manejamos el flujo local
-    // El signup real se hace en el LoginPage
-    return { error: null };
-  };
-
-  const signOut = async () => {
-    localStorage.removeItem('usuario_id');
-    localStorage.removeItem('usuario_email');
-    setUser(null);
-  };
+  const signOut = cerrarSesion;
 
   return (
     <AuthContext.Provider value={{ user, loading, signIn, signUp, signOut, resetInactivityTimer }}>

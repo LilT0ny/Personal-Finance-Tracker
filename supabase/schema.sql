@@ -18,10 +18,10 @@ CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
 -- =============================================================================
 CREATE TABLE IF NOT EXISTS public.usuarios (
     id                 UUID          PRIMARY KEY DEFAULT uuid_generate_v4(),
-    auth_user_id       UUID, -- Ahora opcional - no usamos Supabase Auth
+    auth_user_id       UUID          UNIQUE REFERENCES auth.users(id) ON DELETE CASCADE,
     cedula             VARCHAR(13)   UNIQUE NOT NULL,
     email              VARCHAR(255)  UNIQUE NOT NULL,
-    password_hash      TEXT          NOT NULL, -- Hash de contraseña
+    password_hash      TEXT, -- Solo del login anterior: migration_v4 la elimina
     nombre             VARCHAR(100)  NOT NULL,
     apellido_paterno   VARCHAR(100)  NOT NULL,
     apellido_materno   VARCHAR(100),
@@ -31,8 +31,7 @@ CREATE TABLE IF NOT EXISTS public.usuarios (
     updated_at         TIMESTAMPTZ   NOT NULL DEFAULT NOW()
 );
 
-COMMENT ON TABLE  public.usuarios              IS 'Usuarios del sistema con autenticación propia';
-COMMENT ON COLUMN public.usuarios.password_hash IS 'Hash SHA-256 de la contraseña';
+COMMENT ON TABLE  public.usuarios              IS 'Perfil de cada usuario de Supabase Auth';
 
 -- -----------------------------------------------------------------------------
 -- FUNCIÓN: fn_calcular_edad
@@ -330,103 +329,14 @@ COMMENT ON VIEW public.v_usuarios_perfil IS
 
 
 -- =============================================================================
--- ROW LEVEL SECURITY (RLS) — Supabase
--- No usamos Supabase Auth → políticas abiertas, el frontend controla acceso.
+-- ROW LEVEL SECURITY (RLS)
+-- Sin políticas, nadie lee ni escribe por la API. Las políticas por dueño, los
+-- permisos y el alta con Supabase Auth están en migration_v4_auth_rls.sql:
+-- ejecútala justo después de este archivo.
 -- =============================================================================
-
-ALTER TABLE public.usuarios           ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.categorias         ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.transacciones      ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.usuarios ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.categorias ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.transacciones ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.parametros_sistema ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.presupuestos       ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.presupuestos ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.presupuesto_categorias ENABLE ROW LEVEL SECURITY;
-
--- -----------------------------------------------------------------------
--- Políticas: usuarios (abiertas - el frontend controla acceso)
--- -----------------------------------------------------------------------
-CREATE POLICY "usuarios: SELECT anyone"
-    ON public.usuarios FOR SELECT USING (true);
-
-CREATE POLICY "usuarios: INSERT anyone"
-    ON public.usuarios FOR INSERT WITH CHECK (true);
-
-CREATE POLICY "usuarios: UPDATE anyone"
-    ON public.usuarios FOR UPDATE USING (true) WITH CHECK (true);
-
-CREATE POLICY "usuarios: DELETE anyone"
-    ON public.usuarios FOR DELETE USING (true);
-
--- -----------------------------------------------------------------------
--- Políticas: categorias (abiertas)
--- -----------------------------------------------------------------------
-CREATE POLICY "categorias: SELECT anyone"
-    ON public.categorias FOR SELECT USING (true);
-
-CREATE POLICY "categorias: INSERT anyone"
-    ON public.categorias FOR INSERT WITH CHECK (true);
-
-CREATE POLICY "categorias: UPDATE anyone"
-    ON public.categorias FOR UPDATE USING (true) WITH CHECK (true);
-
-CREATE POLICY "categorias: DELETE anyone"
-    ON public.categorias FOR DELETE USING (true);
-
--- -----------------------------------------------------------------------
--- Políticas: transacciones (abiertas)
--- -----------------------------------------------------------------------
-CREATE POLICY "transacciones: SELECT anyone"
-    ON public.transacciones FOR SELECT USING (true);
-
-CREATE POLICY "transacciones: INSERT anyone"
-    ON public.transacciones FOR INSERT WITH CHECK (true);
-
-CREATE POLICY "transacciones: UPDATE anyone"
-    ON public.transacciones FOR UPDATE USING (true) WITH CHECK (true);
-
-CREATE POLICY "transacciones: DELETE anyone"
-    ON public.transacciones FOR DELETE USING (true);
-
--- -----------------------------------------------------------------------
--- Políticas: parametros_sistema (abiertas)
--- -----------------------------------------------------------------------
-CREATE POLICY "parametros: SELECT anyone"
-    ON public.parametros_sistema FOR SELECT USING (true);
-
-CREATE POLICY "parametros: INSERT anyone"
-    ON public.parametros_sistema FOR INSERT WITH CHECK (true);
-
-CREATE POLICY "parametros: UPDATE anyone"
-    ON public.parametros_sistema FOR UPDATE USING (true) WITH CHECK (true);
-
-CREATE POLICY "parametros: DELETE anyone"
-    ON public.parametros_sistema FOR DELETE USING (true);
-
--- -----------------------------------------------------------------------
--- Políticas: presupuestos (abiertas)
--- -----------------------------------------------------------------------
-CREATE POLICY "presupuestos: SELECT anyone"
-    ON public.presupuestos FOR SELECT USING (true);
-
-CREATE POLICY "presupuestos: INSERT anyone"
-    ON public.presupuestos FOR INSERT WITH CHECK (true);
-
-CREATE POLICY "presupuestos: UPDATE anyone"
-    ON public.presupuestos FOR UPDATE USING (true) WITH CHECK (true);
-
-CREATE POLICY "presupuestos: DELETE anyone"
-    ON public.presupuestos FOR DELETE USING (true);
-
--- -----------------------------------------------------------------------
--- Políticas: presupuesto_categorias (abiertas)
--- -----------------------------------------------------------------------
-CREATE POLICY "presupuesto_categorias: SELECT anyone"
-    ON public.presupuesto_categorias FOR SELECT USING (true);
-
-CREATE POLICY "presupuesto_categorias: INSERT anyone"
-    ON public.presupuesto_categorias FOR INSERT WITH CHECK (true);
-
-CREATE POLICY "presupuesto_categorias: UPDATE anyone"
-    ON public.presupuesto_categorias FOR UPDATE USING (true) WITH CHECK (true);
-
-CREATE POLICY "presupuesto_categorias: DELETE anyone"
-    ON public.presupuesto_categorias FOR DELETE USING (true);
