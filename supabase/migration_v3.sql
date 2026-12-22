@@ -1,3 +1,5 @@
+-- ⚠️ HISTÓRICA: abre las tablas a cualquiera. No la vuelvas a ejecutar.
+-- Si lo haces, ejecuta después migration_v4_auth_rls.sql.
 -- =============================================================================
 -- MIGRACIÓN v3.0 — Ejecutar en SQL Editor de Supabase
 -- Agrega: tablas presupuestos + presupuesto_categorias

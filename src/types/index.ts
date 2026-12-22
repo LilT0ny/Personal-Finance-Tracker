@@ -5,10 +5,9 @@
 // Usuario del sistema
 export interface Usuario {
   id: string;
-  auth_user_id?: string; // Opcional - ahora no usamos Supabase Auth
+  auth_user_id?: string; // Usuario de Supabase Auth
   cedula: string;
   email: string;
-  password_hash: string; // Hash de contraseña
   nombre: string;
   apellido_paterno: string;
   apellido_materno?: string;
