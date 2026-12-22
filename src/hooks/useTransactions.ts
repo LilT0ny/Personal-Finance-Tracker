@@ -16,6 +16,7 @@ function getUsuarioId(): string | null {
 export function useTransactions() {
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [loading, setLoading] = useState(true);
+  const [cargado, setCargado] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [period, setPeriod] = useState<PeriodFilter>('month');
   const [customDateRange, setCustomDateRange] = useState<CustomDateRange | null>(null);
@@ -63,7 +64,7 @@ export function useTransactions() {
         id: t.id,
         usuario_id: t.usuario_id,
         categoria_id: t.categoria_id,
-        monto: t.monto,
+        monto: Number(t.monto),
         tipo: (t.tipo === 'Ingreso' ? 'Ingreso' : 'Egreso') as Transaction['tipo'],
         category: t.categorias?.nombre || 'Otros',
         category_icon: t.categorias?.icono || 'Circle',
@@ -74,55 +75,31 @@ export function useTransactions() {
       }));
 
       setTransactions(transformedData);
+      setCargado(true);
     } catch (err) {
       console.error('Error fetching transactions:', err);
       setError(err instanceof Error ? err.message : 'Error al cargar transacciones');
-      setTransactions([]);
     } finally {
       setLoading(false);
     }
   };
 
   // Add new transaction
-  const addTransaction = async (
-    amount: number,
-    categoryId: string,
-    type: 'income' | 'expense',
-    note?: string
-  ) => {
+  const addTransaction = async (datos: {
+    monto: number;
+    categoria_id: string;
+    tipo: 'Ingreso' | 'Egreso';
+    descripcion: string | null;
+    fecha: string;
+  }) => {
     const usuarioId = getUsuarioId();
-    if (!usuarioId) {
-      throw new Error('Debes iniciar sesión para agregar transacciones');
-    }
+    if (!usuarioId) throw new Error('Debes iniciar sesión para agregar transacciones');
 
-    try {
-      setError(null);
-
-      const { data, error: insertError } = await supabase
-        .from('transacciones')
-        .insert({
-          usuario_id: usuarioId,
-          categoria_id: categoryId,
-          monto: amount,
-          tipo: type === 'income' ? 'Ingreso' : 'Egreso',
-          descripcion: note,
-          fecha: new Date().toISOString(),
-        })
-        .select()
-        .single();
-
-      if (insertError) throw insertError;
-
-      if (data) {
-        await fetchTransactions();
-      }
-
-      return data;
-    } catch (err) {
-      console.error('Error adding transaction:', err);
-      setError('Error al guardar transacción');
-      throw err;
-    }
+    const { error: insertError } = await supabase
+      .from('transacciones')
+      .insert({ ...datos, usuario_id: usuarioId });
+    if (insertError) throw insertError;
+    await fetchTransactions();
   };
 
   // Delete transaction
@@ -140,7 +117,7 @@ export function useTransactions() {
   const updateTransaction = async (id: string, updates: {
     monto?: number;
     categoria_id?: string;
-    descripcion?: string;
+    descripcion?: string | null;
     fecha?: string;
     tipo?: string;
   }) => {
@@ -225,6 +202,7 @@ export function useTransactions() {
     transactions: filteredTransactions,
     allTransactions,
     loading,
+    cargado,
     error,
     income,
     expenses,

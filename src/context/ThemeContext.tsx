@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState, ReactNode } from 'react';
 import { supabase } from '../lib/supabase';
+import { useAuth } from './AuthContext';
 
 type Theme = 'dark' | 'light';
 
@@ -14,10 +15,6 @@ interface ThemeContextType {
 
 const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
 
-function getUsuarioId(): string | null {
-  return localStorage.getItem('usuario_id');
-}
-
 // Función para convertir hex a canales RGB (sin rgb() y sin espacios para Tailwind)
 function hexToRgbChannels(hex: string): string {
   const clean = hex.replace('#', '');
@@ -27,7 +24,18 @@ function hexToRgbChannels(hex: string): string {
   return `${r} ${g} ${b}`;
 }
 
+// Texto negro o blanco, el que mejor se lea sobre el color elegido
+function textoSobre(channels: string): string {
+  const [r, g, b] = channels.split(' ').map(v => {
+    const c = Number(v) / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.3 ? '#111' : '#fff';
+}
+
 export function ThemeProvider({ children }: { children: ReactNode }) {
+  const { user } = useAuth();
+  const usuarioId = user?.id;
   const [theme, setThemeState] = useState<Theme>('dark');
   const [primaryColor, setPrimaryColorState] = useState<string>('#6366f1');
   const [loadingColor, setLoadingColor] = useState(true);
@@ -35,7 +43,6 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   // Cargar color primario desde Supabase
   useEffect(() => {
     const loadPrimaryColor = async () => {
-      const usuarioId = getUsuarioId();
       if (!usuarioId) {
         setLoadingColor(false);
         return;
@@ -53,6 +60,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
           const rgb = channels.replace(/ /g, ',');
           document.documentElement.style.setProperty('--primary', channels);
           document.documentElement.style.setProperty('--primary-rgb', rgb);
+    document.documentElement.style.setProperty('--sobre-primary', textoSobre(channels));
           setPrimaryColorState(data.color_primario);
         }
       } catch (err) {
@@ -63,11 +71,12 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     };
 
     loadPrimaryColor();
-  }, []);
+  }, [usuarioId]);
 
   // Cargar tema desde localStorage
   useEffect(() => {
-    const savedTheme = (localStorage.getItem('theme') as Theme) || 'dark';
+    const savedTheme = (localStorage.getItem('theme') as Theme) ||
+      (window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
     setThemeState(savedTheme);
     document.documentElement.classList.toggle('light', savedTheme === 'light');
     document.documentElement.classList.toggle('dark', savedTheme === 'dark');
@@ -85,7 +94,6 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   };
 
   const setPrimaryColor = async (color: string) => {
-    const usuarioId = getUsuarioId();
     if (!usuarioId) return;
 
     const channels = hexToRgbChannels(color);
@@ -93,6 +101,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     
     document.documentElement.style.setProperty('--primary', channels);
     document.documentElement.style.setProperty('--primary-rgb', rgb);
+    document.documentElement.style.setProperty('--sobre-primary', textoSobre(channels));
     setPrimaryColorState(color);
 
     try {
