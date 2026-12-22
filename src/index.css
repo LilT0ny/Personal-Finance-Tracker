@@ -4,21 +4,27 @@
 
 @layer base {
   :root {
-    --background: #0f0f0f;
-    --card: #1a1a1a;
-    --foreground: #ffffff;
-    --foreground-muted: #a0a0a0;
-    --border: #2a2a2a;
+    --background: #101113;
+    --card: #18191c;
+    --foreground: #f4f4f5;
+    --foreground-muted: #a1a1aa;
+    --border: #2c2e33;
+    --gasto: #ff8a80;
+    --ingreso: #5fd08a;
+    color-scheme: dark;
     --primary: 99 102 241;
     --primary-rgb: 99, 102, 241;
   }
 
   .light {
-    --background: #f5f5f5;
+    --background: #f6f6f7;
     --card: #ffffff;
-    --foreground: #1a1a1a;
-    --foreground-muted: #6b7280;
-    --border: #e5e7eb;
+    --foreground: #18181b;
+    --foreground-muted: #63636e;
+    --border: #e4e4e7;
+    --gasto: #b3261e;
+    --ingreso: #15803d;
+    color-scheme: light;
     --primary: 79 70 229;
     --primary-rgb: 79, 70, 229;
   }
@@ -73,27 +79,6 @@
     background: #9ca3af;
   }
 
-  /* Custom range input styling */
-  input[type="range"] {
-    @apply h-1.5 bg-border rounded-full appearance-none cursor-pointer transition-all;
-    accent-color: rgb(var(--primary));
-  }
-
-  input[type="range"]::-webkit-slider-thumb {
-    @apply appearance-none w-4 h-4 rounded-full shadow-sm;
-    background-color: var(--range-color, rgb(var(--primary)));
-    border: 2px solid white;
-    box-shadow: 0 0 0 1px var(--range-color, rgb(var(--primary)));
-    margin-top: -5px;
-  }
-
-  input[type="range"]::-moz-range-thumb {
-    @apply w-4 h-4 rounded-full shadow-sm border-none;
-    background-color: var(--range-color, rgb(var(--primary)));
-    border: 2px solid white;
-    box-shadow: 0 0 0 1px var(--range-color, rgb(var(--primary)));
-  }
-
   /* Override Tailwind's compiled primary colors dynamically */
   .bg-primary { background-color: rgb(var(--primary)) !important; }
   .text-primary { color: rgb(var(--primary)) !important; }
@@ -124,40 +109,37 @@
 }
 
 @layer components {
-  .card {
-    @apply bg-card rounded-2xl p-4 border border-border shadow-sm;
+  .tarjeta { @apply rounded-2xl border border-border bg-card p-4 sm:p-6; }
+  .campo {
+    @apply block min-h-11 w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-base text-foreground;
+    @apply placeholder:text-foreground-muted/70 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/30;
   }
-  
-  /* Input field styling - modern and clean */
-  .input {
-    @apply w-full px-4 py-3 bg-background border border-border rounded-xl text-foreground placeholder:text-foreground-muted transition-all duration-200;
-    @apply focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary;
-    @apply hover:border-primary/40;
-    @apply disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:border-border;
+  .etiqueta { @apply mb-1.5 block text-sm text-foreground-muted; }
+  .boton {
+    @apply inline-flex min-h-12 items-center justify-center gap-2 rounded-xl px-5 font-medium transition-opacity hover:opacity-90 disabled:opacity-50;
+    background-color: rgb(var(--primary));
+    color: var(--sobre-primary, #fff);
   }
-  
-  /* Input with icon */
-  .input-with-icon {
-    @apply pl-10;
+  .boton-suave { @apply inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-border px-5 font-medium transition-colors hover:bg-border/40 disabled:opacity-50; }
+  .icono-boton { @apply grid h-11 w-11 shrink-0 place-items-center rounded-xl text-foreground-muted transition-colors hover:text-foreground disabled:opacity-30; }
+  .enlace { @apply min-h-8 text-sm font-medium text-foreground underline underline-offset-4; }
+  .chip { @apply inline-flex min-h-11 items-center gap-2 rounded-xl border border-border px-3 text-sm transition-colors hover:bg-border/40; }
+  .chip-activo { @apply border-foreground bg-border/40 font-medium; }
+  .text-gasto { color: var(--gasto); }
+  .text-ingreso { color: var(--ingreso); }
+
+  .hoja {
+    @apply mx-auto mb-0 mt-auto max-h-[92dvh] w-full max-w-full overflow-y-auto rounded-t-3xl border border-border bg-card p-0 text-foreground;
+    @apply sm:my-auto sm:max-w-lg sm:rounded-3xl;
   }
-  
-  /* Label styling */
-  .label {
-    @apply block text-sm font-medium text-foreground-muted mb-1.5;
-  }
-  
-  /* Dynamic primary color using CSS variable at runtime */
-  .bg-primary-dynamic { background-color: var(--primary); }
-  .text-primary-dynamic { color: var(--primary); }
-  .border-primary-dynamic { border-color: var(--primary); }
-  .ring-primary-dynamic { --tw-ring-color: var(--primary); }
-  
-  /* App default primary - always #6366f1, doesn't change with user preference */
-  .bg-app-primary { background-color: rgb(99, 102, 241) !important; }
-  .text-app-primary { color: rgb(99, 102, 241) !important; }
-  .border-app-primary { border-color: rgb(99, 102, 241) !important; }
-  .ring-app-primary { --tw-ring-color: rgb(99, 102, 241) !important; }
-  .hover\:bg-app-primary:hover { background-color: rgb(99, 102, 241) !important; }
-  .hover\:text-app-primary:hover { color: rgb(99, 102, 241) !important; }
-  .focus\:ring-app-primary:focus { --tw-ring-color: rgb(99, 102, 241) !important; }
+  .hoja::backdrop { background: rgb(0 0 0 / 0.5); }
+  .hoja[open] { animation: subir 0.2s ease-out; }
+}
+
+@keyframes subir { from { transform: translateY(1.5rem); opacity: 0; } }
+
+:focus-visible { outline: 2px solid rgb(var(--primary)); outline-offset: 2px; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
 }

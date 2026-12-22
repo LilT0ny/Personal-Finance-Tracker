@@ -1,198 +1,134 @@
-import { useState } from 'react';
-import { Loader2, Plus } from 'lucide-react';
+import { useCallback, useState } from 'react';
+import { LayoutGrid, Loader2, PieChart, Plus, ReceiptText, Settings, Wallet, type LucideIcon } from 'lucide-react';
 import { AuthProvider, useAuth } from './context/AuthContext';
-import { ThemeProvider, useTheme } from './context/ThemeContext';
-import { TransactionModal } from './components/TransactionModal';
-import { Sidebar } from './components/Sidebar';
-import { useTransactions } from './hooks/useTransactions';
-import { useBudgets } from './hooks/useBudgets';
+import { ThemeProvider } from './context/ThemeContext';
+import { useTransactions, type CustomDateRange, type PeriodFilter } from './hooks/useTransactions';
+import { useCategories } from './hooks/useCategories';
+import { usePresupuestos } from './hooks/usePresupuestos';
+import { HojaMovimiento } from './components/Movimientos';
+import { Periodo } from './components/Periodo';
 import { LoginPage } from './pages/LoginPage';
-import { TransactionPageList } from './pages/TransactionPageList';
+import { Inicio } from './pages/Inicio';
+import { MovimientosPage } from './pages/MovimientosPage';
+import { PresupuestoPage } from './pages/PresupuestoPage';
+import { CategoriasPage } from './pages/CategoriasPage';
 import ConfigPage from './pages/ConfigPage';
-import { CategoryPage } from './pages/CategoryPage';
-import { BalanceCard } from './components/BalanceCard';
-import { TransactionList } from './components/TransactionList';
-import { BudgetBuckets } from './components/BudgetBuckets';
-import { BudgetKPIs } from './components/BudgetKPIs';
+import type { Transaction } from './types';
+import { cn } from './lib/utils';
 
-type SidebarSection = 'inicio' | 'presupuesto' | 'ingresos' | 'egresos' | 'categorias' | 'config';
+type Seccion = 'inicio' | 'movimientos' | 'presupuesto' | 'categorias' | 'config';
 
-function Dashboard() {
-  const [modalOpen, setModalOpen] = useState(false);
-  const [currentSection, setCurrentSection] = useState<SidebarSection>('inicio');
-  
-  const { transactions, allTransactions, income, expenses, period, setPeriod, customDateRange, setCustomDateRange, categoryFilter, setCategoryFilter, addTransaction, updateTransaction, deleteTransaction } = useTransactions();
-  const { budgets } = useBudgets();
-  const { signOut } = useAuth();
-  const { theme, toggleTheme } = useTheme();
+const SECCIONES: { id: Seccion; texto: string; corto: string; icono: LucideIcon }[] = [
+  { id: 'inicio', texto: 'Inicio', corto: 'Inicio', icono: Wallet },
+  { id: 'movimientos', texto: 'Movimientos', corto: 'Lista', icono: ReceiptText },
+  { id: 'presupuesto', texto: 'Presupuesto', corto: 'Plan', icono: PieChart },
+  { id: 'categorias', texto: 'Categorías', corto: 'Categorías', icono: LayoutGrid },
+  { id: 'config', texto: 'Configuración', corto: 'Ajustes', icono: Settings },
+];
 
-  const handleSaveTransaction = async (
-    amount: number,
-    category: string,
-    type: 'income' | 'expense',
-    note?: string
-  ) => {
-    if (!category) return;
-    
-    await addTransaction(amount, category, type, note);
-    setModalOpen(false);
-  };
+function Panel() {
+  const [seccion, setSeccion] = useState<Seccion>('inicio');
+  const [hoja, setHoja] = useState<Transaction | 'nuevo' | null>(null);
+  const [esMes, setEsMes] = useState(true);
+  const mov = useTransactions();
+  const cat = useCategories();
+  const presupuestos = usePresupuestos();
+  const { setPeriod, setCustomDateRange } = mov;
 
-  const handleCloseModal = () => {
-    setModalOpen(false);
-  };
+  const cambiarPeriodo = useCallback((p: PeriodFilter, r: CustomDateRange | null) => {
+    setCustomDateRange(r);
+    setPeriod(p);
+    const dias = r ? (r.endDate.getTime() - r.startDate.getTime()) / 86400000 : 0;
+    setEsMes(dias > 27 && dias < 32);
+  }, [setPeriod, setCustomDateRange]);
 
-  const handleOpenModal = () => {
-    setModalOpen(true);
-  };
-
-  // Render current section content
-  const renderContent = () => {
-    switch (currentSection) {
-      case 'presupuesto':
-        return <BudgetBuckets />;
-      case 'ingresos':
-        return (
-          <TransactionPageList
-            transactions={transactions}
-            type="income"
-            title="Ingresos"
-            onAddTransaction={handleSaveTransaction}
-            onUpdate={updateTransaction}
-            onDelete={deleteTransaction}
-            period={period}
-            onPeriodChange={setPeriod}
-            customDateRange={customDateRange}
-            onCustomDateRangeChange={setCustomDateRange}
-          />
-        );
-      case 'egresos':
-        return (
-          <TransactionPageList
-            transactions={transactions}
-            type="expense"
-            title="Egresos"
-            onAddTransaction={handleSaveTransaction}
-            onUpdate={updateTransaction}
-            onDelete={deleteTransaction}
-            period={period}
-            onPeriodChange={setPeriod}
-            customDateRange={customDateRange}
-            onCustomDateRangeChange={setCustomDateRange}
-          />
-        );
-      case 'categorias':
-        return <CategoryPage />;
-      case 'config':
-        return <ConfigPage />;
-      case 'inicio':
-      default:
-        return (
-          <>
-
-            {/* Balance Card (Monthly by default) */}
-            <div className="mb-4">
-              <BalanceCard 
-                income={income} 
-                expenses={expenses} 
-                period={period}
-                onPeriodChange={setPeriod}
-                onCategoryChange={setCategoryFilter}
-                categoryFilter={categoryFilter}
-                allTransactions={allTransactions}
-                budgets={budgets}
-                customDateRange={customDateRange}
-                onCustomDateRangeChange={setCustomDateRange}
-              />
-            </div>
-
-                        {/* Budget KPIs - Quick View */}
-            <div className="mb-4">
-              <BudgetKPIs transactions={transactions} income={income} period={period} />
-            </div>
-            
-            
-            {/* Transaction List */}
-            <TransactionList
-              transactions={transactions}
-              onUpdate={updateTransaction}
-              onDelete={deleteTransaction}
-            />
-          </>
-        );
-    }
-  };
+  const ir = (s: Seccion) => { setSeccion(s); window.scrollTo(0, 0); };
+  const actual = SECCIONES.find(s => s.id === seccion)!;
+  const conPeriodo = seccion === 'inicio' || seccion === 'movimientos' || seccion === 'presupuesto';
 
   return (
-    <div className="min-h-screen bg-background flex">
-      {/* Sidebar */}
-      <Sidebar
-        currentSection={currentSection}
-        onSectionChange={setCurrentSection}
-        onThemeToggle={toggleTheme}
-        theme={theme}
-        onSignOut={signOut}
-      />
+    <div className="min-h-dvh lg:pl-60">
+      <aside className="fixed inset-y-0 left-0 hidden w-60 flex-col border-r border-border bg-card p-4 lg:flex">
+        <p className="px-3 pb-6 pt-2 text-lg font-semibold tracking-tight">Finance Tracker</p>
+        <button type="button" onClick={() => setHoja('nuevo')} className="boton mb-6"><Plus className="h-5 w-5" /> Agregar</button>
+        <nav aria-label="Principal" className="space-y-1">
+          {SECCIONES.map(s => (
+            <button key={s.id} type="button" onClick={() => ir(s.id)} aria-current={seccion === s.id ? 'page' : undefined}
+              className={cn('flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-sm font-medium transition-colors',
+                seccion === s.id ? 'bg-border/50 text-foreground' : 'text-foreground-muted hover:bg-border/30 hover:text-foreground')}>
+              <s.icono className="h-5 w-5" /> {s.texto}
+            </button>
+          ))}
+        </nav>
+      </aside>
 
-      {/* Main Content */}
-      <main className="flex-1 lg:ml-64 p-4 pb-24 lg:pb-4">
-        {/* Mobile header */}
-        <header className="lg:hidden mb-4 pl-12 pt-1">
-          <h1 className="text-xl font-bold">
-            {currentSection === 'inicio' && 'Finance Tracker'}
-            {currentSection === 'presupuesto' && 'Presupuesto'}
-            {currentSection === 'ingresos' && 'Ingresos'}
-            {currentSection === 'egresos' && 'Egresos'}
-            {currentSection === 'categorias' && 'Categorias'}
-            {currentSection === 'config' && 'Configuración'}
-          </h1>
+      <main className="mx-auto max-w-6xl px-4 pb-32 pt-[calc(1.25rem+env(safe-area-inset-top))] lg:px-8 lg:pb-12 lg:pt-8">
+        <header className="mb-5 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <h1 className="text-2xl font-semibold tracking-tight">{actual.texto}</h1>
+          {/* Montado siempre para conservar el periodo al cambiar de pantalla */}
+          <div className={conPeriodo ? undefined : 'hidden'}><Periodo onCambio={cambiarPeriodo} /></div>
         </header>
 
-        {/* Content */}
-        <div className="max-w-md mx-auto lg:max-w-none">
-          {renderContent()}
-        </div>
+        {mov.error && (
+          <div role="alert" className="tarjeta mb-4 flex items-center justify-between gap-3 text-sm text-gasto">
+            No se pudieron cargar tus movimientos. <button type="button" onClick={mov.refetch} className="boton-suave">Reintentar</button>
+          </div>
+        )}
+
+        {mov.loading && !mov.cargado ? (
+          <div className="grid place-items-center py-24"><Loader2 className="h-7 w-7 animate-spin text-foreground-muted" /></div>
+        ) : (
+          <>
+            {seccion === 'inicio' && (
+              <Inicio movimientos={mov.transactions} categorias={cat.categories} baldes={presupuestos.baldes} ingresos={mov.income}
+                gastos={mov.expenses} esMes={esMes} onElegir={setHoja} onVerTodos={() => ir('movimientos')} />
+            )}
+            {seccion === 'movimientos' && <MovimientosPage movimientos={mov.transactions} categorias={cat.categories} onElegir={setHoja} />}
+            {seccion === 'presupuesto' && <PresupuestoPage presupuestos={presupuestos} categorias={cat.categories} movimientos={mov.transactions} ingresos={mov.income} />}
+            {seccion === 'categorias' && <CategoriasPage datos={cat} onCambio={mov.refetch} />}
+            {seccion === 'config' && <ConfigPage />}
+          </>
+        )}
       </main>
 
-      {/* Floating Action Button - always visible */}
-      <button
-        onClick={handleOpenModal}
-        className="fixed bottom-6 right-6 w-14 h-14 bg-primary rounded-full flex items-center justify-center shadow-lg hover:bg-primary/90 transition-all tap-target lg:hidden z-40"
-      >
-        <Plus className="w-7 h-7 text-white" />
-      </button>
+      {seccion !== 'config' && (
+        <button type="button" onClick={() => setHoja('nuevo')} aria-label="Agregar movimiento"
+          className="boton fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] right-4 z-20 !h-14 !w-14 !rounded-2xl !p-0 shadow-lg lg:hidden">
+          <Plus className="h-7 w-7" />
+        </button>
+      )}
 
-      {/* Transaction Modal */}
-      <TransactionModal
-        isOpen={modalOpen}
-        onClose={handleCloseModal}
-        onSave={handleSaveTransaction}
-      />
+      <nav aria-label="Principal" className="fixed inset-x-0 bottom-0 z-10 grid grid-cols-5 border-t border-border bg-card/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
+        {SECCIONES.map(s => (
+          <button key={s.id} type="button" onClick={() => ir(s.id)} aria-label={s.texto} aria-current={seccion === s.id ? 'page' : undefined}
+            className={cn('flex min-h-16 flex-col items-center justify-center gap-1 text-xs', seccion === s.id ? 'font-semibold text-foreground' : 'text-foreground-muted')}>
+            <s.icono className="h-5 w-5" /> {s.corto}
+          </button>
+        ))}
+      </nav>
 
+      {hoja && (
+        <HojaMovimiento
+          movimiento={hoja === 'nuevo' ? null : hoja}
+          categorias={cat.categories}
+          onCerrar={() => setHoja(null)}
+          onGuardar={async (d) => {
+            if (hoja === 'nuevo') await mov.addTransaction(d); else await mov.updateTransaction(hoja.id, d);
+            setHoja(null);
+          }}
+          onBorrar={hoja === 'nuevo' ? undefined : async () => { await mov.deleteTransaction(hoja.id); setHoja(null); }}
+        />
+      )}
     </div>
   );
 }
 
-function AppContent() {
+function Contenido() {
   const { user, loading } = useAuth();
-
-  if (loading) {
-    return (
-      <div className="min-h-screen bg-background flex items-center justify-center">
-        <Loader2 className="w-8 h-8 animate-spin text-primary" />
-      </div>
-    );
-  }
-
-  return user ? <Dashboard /> : <LoginPage />;
+  if (loading) return <div className="grid min-h-dvh place-items-center"><Loader2 className="h-8 w-8 animate-spin text-foreground-muted" /></div>;
+  return user ? <Panel key={user.id} /> : <LoginPage />;
 }
 
 export default function App() {
-  return (
-    <ThemeProvider>
-      <AuthProvider>
-        <AppContent />
-      </AuthProvider>
-    </ThemeProvider>
-  );
+  return <AuthProvider><ThemeProvider><Contenido /></ThemeProvider></AuthProvider>;
 }
